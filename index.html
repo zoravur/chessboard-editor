@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Chess Board Editor</title>
+    <link rel="stylesheet" href="assets/chessground.css" />
+    <link rel="stylesheet" href="assets/theme.css" />
+    <style>
+      body {
+        margin: 20px;
+        font-family: sans-serif;
+        background: #2b2b2b;
+        color: #ccc;
+      }
+      .editor-wrap {
+        display: inline-block;
+      }
+      .board-wrap {
+        width: 480px;
+        height: 480px;
+      }
+      .board-wrap .cg-wrap {
+        width: 480px;
+        height: 480px;
+      }
+      .spare-pieces {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+        align-items: center;
+      }
+      .spare-grid {
+        display: grid;
+        grid-template-columns: repeat(6, 60px);
+        grid-template-rows: repeat(2, 60px);
+      }
+      .spare-grid {
+        border: 1px solid #555;
+      }
+      .spare-grid .piece-btn {
+        width: 60px;
+        height: 60px;
+        background-size: 60px 60px;
+        background-repeat: no-repeat;
+        background-position: center;
+        cursor: grab;
+        border: 2px solid transparent;
+        box-sizing: border-box;
+      }
+      .spare-grid .piece-btn.light {
+        background-color: #b0a090;
+      }
+      .spare-grid .piece-btn.dark {
+        background-color: #7b6b5a;
+      }
+      .spare-grid .piece-btn:hover {
+        border-color: #fff4;
+      }
+      .spare-grid .piece-btn.selected {
+        border-color: #ff0;
+        background-color: #ff03;
+      }
+      .spare-buttons {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .spare-buttons button {
+        padding: 8px 14px;
+        cursor: pointer;
+        background: #555;
+        color: #ccc;
+        border: 1px solid #777;
+        font-size: 13px;
+      }
+      .spare-buttons button:hover {
+        background: #666;
+      }
+      .fen-row {
+        display: flex;
+        margin-top: 8px;
+        gap: 4px;
+      }
+      .fen-row input {
+        flex: 1;
+        font-family: monospace;
+        font-size: 14px;
+        padding: 6px 8px;
+        background: #444;
+        color: #eee;
+        border: 1px solid #666;
+      }
+      .fen-row button {
+        padding: 6px 12px;
+        cursor: pointer;
+        background: #555;
+        color: #ccc;
+        border: 1px solid #777;
+        font-size: 13px;
+      }
+      .fen-row button:hover {
+        background: #666;
+      }
+      .fen-meta {
+        display: flex;
+        gap: 16px;
+        margin-top: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      .fen-meta label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .fen-meta select, .fen-meta input[type="text"], .fen-meta input[type="number"] {
+        background: #444;
+        color: #eee;
+        border: 1px solid #666;
+        padding: 3px 6px;
+        font-family: monospace;
+        font-size: 13px;
+      }
+      .fen-meta input[type="number"] {
+        width: 50px;
+      }
+      .fen-meta input[type="text"] {
+        width: 36px;
+      }
+      .castling-group {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .castling-group label {
+        gap: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="editor-wrap merida blue">
+      <div class="spare-pieces">
+        <div class="spare-grid" id="spare-grid"></div>
+        <div class="spare-buttons">
+          <button id="btn-reset">Reset</button>
+          <button id="btn-clear">Clear</button>
+          <button id="btn-delete" style="background:#733">Delete</button>
+        </div>
+      </div>
+      <div class="board-wrap" id="board"></div>
+      <div class="fen-meta" id="meta-row1">
+        <label data-meta="turn">Turn:
+          <select id="meta-turn">
+            <option value="w">White</option>
+            <option value="b">Black</option>
+          </select>
+        </label>
+        <div class="castling-group" data-meta="castling">
+          Castling:
+          <label><input type="checkbox" id="castle-K" checked> K</label>
+          <label><input type="checkbox" id="castle-Q" checked> Q</label>
+          <label><input type="checkbox" id="castle-k" checked> k</label>
+          <label><input type="checkbox" id="castle-q" checked> q</label>
+        </div>
+      </div>
+      <div class="fen-meta" id="meta-row2">
+        <label data-meta="ep">EP: <input type="text" id="meta-ep" value="-" /></label>
+        <label data-meta="halfmove">Halfmove: <input type="number" id="meta-halfmove" value="0" min="0" /></label>
+        <label data-meta="fullmove">Fullmove: <input type="number" id="meta-fullmove" value="1" min="1" /></label>
+      </div>
+      <div class="fen-row">
+        <input type="text" id="fen-input" />
+        <button id="btn-copy">Copy</button>
+      </div>
+    </div>
+
+    <script type="module">
+      import { Chessground } from './chessground.min.js';
+
+      // Hide metadata controls via URL params, e.g. ?hide=turn,castling,ep
+      const params = new URLSearchParams(window.location.search);
+      const hideList = (params.get('hide') || '').split(',').filter(Boolean);
+      for (const key of hideList) {
+        const el = document.querySelector(`[data-meta="${key}"]`);
+        if (el) el.style.display = 'none';
+      }
+      // Hide empty meta rows
+      for (const row of document.querySelectorAll('.fen-meta')) {
+        if ([...row.children].every(c => c.style.display === 'none')) row.style.display = 'none';
+      }
+
+      const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+      const ROLES = ['pawn', 'rook', 'knight', 'bishop', 'queen', 'king'];
+      const ROLE_LETTERS = { pawn: 'P', rook: 'R', knight: 'N', bishop: 'B', queen: 'Q', king: 'K' };
+      const COLORS = ['white', 'black'];
+      const PIECE_IMAGES = {};
+      for (const c of COLORS) {
+        for (const r of ROLES) {
+          const prefix = c === 'white' ? 'w' : 'b';
+          const letter = ROLE_LETTERS[r];
+          PIECE_IMAGES[`${c}-${r}`] = `assets/images/pieces/merida/${prefix}${letter}.svg`;
+        }
+      }
+
+      const fenInput = document.getElementById('fen-input');
+      const boardEl = document.getElementById('board');
+      const metaTurn = document.getElementById('meta-turn');
+      const castleK = document.getElementById('castle-K');
+      const castleQ = document.getElementById('castle-Q');
+      const castlek = document.getElementById('castle-k');
+      const castleq = document.getElementById('castle-q');
+      const metaEp = document.getElementById('meta-ep');
+      const metaHalfmove = document.getElementById('meta-halfmove');
+      const metaFullmove = document.getElementById('meta-fullmove');
+
+      let selectedPiece = null; // {color, role} or 'delete'
+      let cg;
+
+      function getCastlingString() {
+        let s = '';
+        if (castleK.checked) s += 'K';
+        if (castleQ.checked) s += 'Q';
+        if (castlek.checked) s += 'k';
+        if (castleq.checked) s += 'q';
+        return s || '-';
+      }
+
+      function getFullFen() {
+        return [
+          cg.getFen(),
+          metaTurn.value,
+          getCastlingString(),
+          metaEp.value.trim() || '-',
+          metaHalfmove.value || '0',
+          metaFullmove.value || '1',
+        ].join(' ');
+      }
+
+      function updateFen() {
+        fenInput.value = getFullFen();
+      }
+
+      function setMetaFromFen(fen) {
+        const parts = fen.trim().split(/\s+/);
+        if (parts.length >= 2) metaTurn.value = parts[1] === 'b' ? 'b' : 'w';
+        if (parts.length >= 3) {
+          const c = parts[2];
+          castleK.checked = c.includes('K');
+          castleQ.checked = c.includes('Q');
+          castlek.checked = c.includes('k');
+          castleq.checked = c.includes('q');
+        }
+        if (parts.length >= 4) metaEp.value = parts[3];
+        if (parts.length >= 5) metaHalfmove.value = parts[4];
+        if (parts.length >= 6) metaFullmove.value = parts[5];
+      }
+
+      setMetaFromFen(START_FEN);
+
+      cg = Chessground(boardEl, {
+        fen: START_FEN.split(' ')[0],
+        movable: { free: true, color: 'both' },
+        draggable: { enabled: true, deleteOnDropOff: true },
+        animation: { enabled: false },
+        premovable: { enabled: false },
+        predroppable: { enabled: false },
+        highlight: { lastMove: false },
+        events: {
+          change: updateFen,
+        },
+      });
+      updateFen();
+
+      // Spare pieces grid: row 1 = white, row 2 = black, columns = P R N B Q K
+      const spareGrid = document.getElementById('spare-grid');
+      for (const color of COLORS) {
+        for (const role of ROLES) {
+          const btn = document.createElement('div');
+          const colIdx = ROLES.indexOf(role);
+          const rowIdx = COLORS.indexOf(color);
+          const isLight = (colIdx + rowIdx) % 2 === 0;
+          btn.className = `piece-btn ${isLight ? 'light' : 'dark'}`;
+          btn.style.backgroundImage = `url('${PIECE_IMAGES[`${color}-${role}`]}')`;
+          btn.dataset.color = color;
+          btn.dataset.role = role;
+
+          btn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            clearSelection();
+            selectedPiece = { color, role };
+            btn.classList.add('selected');
+            cg.dragNewPiece({ color, role }, e, true);
+          });
+
+          btn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            clearSelection();
+            selectedPiece = { color, role };
+            btn.classList.add('selected');
+            cg.dragNewPiece({ color, role }, e, true);
+          });
+
+          spareGrid.appendChild(btn);
+        }
+      }
+
+      function clearSelection() {
+        selectedPiece = null;
+        document.querySelectorAll('.piece-btn.selected').forEach(el => el.classList.remove('selected'));
+        document.getElementById('btn-delete').style.background = '#733';
+      }
+
+      // Click on board square to place selected piece or delete
+      boardEl.addEventListener('mousedown', (e) => {
+        if (!selectedPiece) return;
+        if (selectedPiece === 'delete') {
+          // Let chessground handle the click, then delete
+          setTimeout(() => {
+            const pos = cg.getKeyAtDomPos([e.clientX, e.clientY]);
+            if (pos) {
+              const diff = new Map();
+              diff.set(pos, undefined);
+              cg.setPieces(diff);
+              updateFen();
+            }
+          }, 0);
+          e.stopPropagation();
+        }
+      }, true);
+
+      // Meta controls update FEN
+      for (const el of [metaTurn, castleK, castleQ, castlek, castleq, metaEp, metaHalfmove, metaFullmove]) {
+        el.addEventListener('input', updateFen);
+        el.addEventListener('change', updateFen);
+      }
+
+      // Reset
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        clearSelection();
+        setMetaFromFen(START_FEN);
+        cg.set({ fen: START_FEN.split(' ')[0], lastMove: undefined });
+        updateFen();
+      });
+
+      // Clear
+      document.getElementById('btn-clear').addEventListener('click', () => {
+        clearSelection();
+        setMetaFromFen('8/8/8/8/8/8/8/8 w - - 0 1');
+        cg.set({ fen: '8/8/8/8/8/8/8/8', lastMove: undefined });
+        updateFen();
+      });
+
+      // Delete mode
+      document.getElementById('btn-delete').addEventListener('click', () => {
+        if (selectedPiece === 'delete') {
+          clearSelection();
+        } else {
+          clearSelection();
+          selectedPiece = 'delete';
+          document.getElementById('btn-delete').style.background = '#a44';
+        }
+      });
+
+      // FEN input sync
+      fenInput.addEventListener('input', () => {
+        const fen = fenInput.value.trim();
+        if (fen) {
+          const pieceFen = fen.split(/\s+/)[0];
+          cg.set({ fen: pieceFen, lastMove: undefined });
+          setMetaFromFen(fen);
+        }
+      });
+
+      // Copy
+      document.getElementById('btn-copy').addEventListener('click', () => {
+        navigator.clipboard.writeText(getFullFen());
+        const btn = document.getElementById('btn-copy');
+        btn.textContent = 'Copied!';
+        setTimeout(() => btn.textContent = 'Copy', 1500);
+      });
+    </script>
+  </body>
+</html>
